@@ -68,8 +68,13 @@ namespace vsg
         /// bytes of the scratch buffer
         VkDeviceSize scratchSize() const { return _scratch ? _scratch->range : 0; }
 
-    protected:
+        /// make the scratch buffer at least size bytes now. Several record() calls into one command buffer share the scratch (each
+        /// starts at its beginning, one after the other); reserving the largest of them first keeps a later call from replacing
+        /// the scratch an earlier one in the same command buffer still uses. A larger scratch replaces the old one at once:
+        /// call it when no command buffer that used the builder is pending.
         void reserveScratch(VkDeviceSize size);
+
+    protected:
 
         VkDeviceSize _scratchAlignment = 256;
         ref_ptr<BufferInfo> _scratch;
