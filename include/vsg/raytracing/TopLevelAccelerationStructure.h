@@ -93,6 +93,7 @@ namespace vsg
         // compiled data
         ref_ptr<VkGeometryInstanceArray> _instances;
         ref_ptr<Buffer> _instanceBuffer;
+        VkAccelerationStructureGeometryKHR _vkGeometry{};
     };
     VSG_type_name(vsg::TopLevelAccelerationStructure);
 

@@ -61,16 +61,17 @@ void TopLevelAccelerationStructure::compile(Context& context)
 #endif
     auto extensions = _device->getExtensions();
     VkBufferDeviceAddressInfo bufferDeviceAddressInfo{VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO, nullptr, _instanceBuffer->vk(context.deviceID)};
-    VkAccelerationStructureGeometryKHR accelerationStructureGeometry{};
-    accelerationStructureGeometry.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR;
-    accelerationStructureGeometry.geometryType = VK_GEOMETRY_TYPE_INSTANCES_KHR;
-    accelerationStructureGeometry.flags = VK_GEOMETRY_OPAQUE_BIT_KHR;
-    accelerationStructureGeometry.geometry.instances.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_INSTANCES_DATA_KHR;
-    accelerationStructureGeometry.geometry.instances.arrayOfPointers = VK_FALSE;
-    accelerationStructureGeometry.geometry.instances.data.deviceAddress = extensions->vkGetBufferDeviceAddressKHR(*context.device, &bufferDeviceAddressInfo);
+    // the geometry is a member: the build info, and the BuildAccelerationStructureCommand that copies it, point at it after compile()
+    _vkGeometry = {};
+    _vkGeometry.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR;
+    _vkGeometry.geometryType = VK_GEOMETRY_TYPE_INSTANCES_KHR;
+    _vkGeometry.flags = VK_GEOMETRY_OPAQUE_BIT_KHR;
+    _vkGeometry.geometry.instances.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_INSTANCES_DATA_KHR;
+    _vkGeometry.geometry.instances.arrayOfPointers = VK_FALSE;
+    _vkGeometry.geometry.instances.data.deviceAddress = extensions->vkGetBufferDeviceAddressKHR(*context.device, &bufferDeviceAddressInfo);
 
     _accelerationStructureBuildGeometryInfo.geometryCount = 1;
-    _accelerationStructureBuildGeometryInfo.pGeometries = &accelerationStructureGeometry;
+    _accelerationStructureBuildGeometryInfo.pGeometries = &_vkGeometry;
     _geometryPrimitiveCounts = {static_cast<uint32_t>(_instances->valueCount())};
 
     Inherit::compile(context);
