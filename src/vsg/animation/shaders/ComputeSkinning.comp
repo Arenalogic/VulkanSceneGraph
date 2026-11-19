@@ -1,0 +1,97 @@
+#version 450
+// vsg::ComputeSkinning: posed vertices of every skin job, in one dispatch over a prefix sum of the jobs' vertices: one invocation
+// per posed vertex, whatever the mix of mesh sizes. Each job reads its stored vertices and their skin records, poses them with
+// the joint palette and writes them into its posed range. A posed position is the weighted sum of four joint matrices applied to
+// the stored position; the normal turns by the same sum's 3x3 and is made unit again; every other word of the vertex is copied.
+//
+// This file is the source of the SPIR-V in ComputeSkinning_spirv.cpp; after a change, compile it again (glslang, Vulkan 1.2,
+// SPIR-V 1.0) and replace the words there.
+layout(local_size_x = 64) in;
+
+struct Job
+{
+    uint firstVertex;      // the stored mesh's first vertex in sourceVertices
+    uint vertexCount;
+    uint posedFirstVertex; // the posed range's first vertex in posedVertices
+    uint paletteBase;      // the instance's first joint in jointMatrices
+    uint firstSkinRecord;  // the stored mesh's first record in skinVertices
+    uint firstInvocation;  // the prefix sum of vertexCount over the jobs before this one
+    uint reserved0;
+    uint reserved1;
+};
+
+layout(std430, set = 0, binding = 0) readonly buffer SourceVertices { uint sourceWords[]; };
+layout(std430, set = 0, binding = 1) readonly buffer SkinVertices { uvec4 skin[]; };        // uint16 joints[4], uint16 weights[4]
+layout(std430, set = 0, binding = 2) readonly buffer JointMatrices { vec4 jointRows[]; };   // 3 rows per joint: row-major 3x4
+layout(std430, set = 0, binding = 3) readonly buffer SkinJobs { Job jobs[]; };
+layout(std430, set = 0, binding = 4) writeonly buffer PosedVertices { uint posedWords[]; };
+
+layout(push_constant) uniform Settings
+{
+    uint jobCount;
+    uint invocationCount; // the sum of vertexCount over all jobs
+    uint invocationBase;  // the first invocation of this dispatch
+    uint strideWords;
+    uint positionWord;
+    uint normalWord;      // 0xFFFFFFFF: no normal
+} settings;
+
+vec3 readVec3(uint word)
+{
+    return vec3(uintBitsToFloat(sourceWords[word]), uintBitsToFloat(sourceWords[word + 1u]), uintBitsToFloat(sourceWords[word + 2u]));
+}
+
+void writeVec3(uint word, vec3 v)
+{
+    posedWords[word] = floatBitsToUint(v.x);
+    posedWords[word + 1u] = floatBitsToUint(v.y);
+    posedWords[word + 2u] = floatBitsToUint(v.z);
+}
+
+void main()
+{
+    const uint item = settings.invocationBase + gl_GlobalInvocationID.x;
+    if (item >= settings.invocationCount) return;
+
+    // the job whose range holds this item: the last with firstInvocation <= item
+    uint lo = 0u, hi = settings.jobCount - 1u;
+    while (lo < hi)
+    {
+        const uint mid = (lo + hi + 1u) / 2u;
+        if (jobs[mid].firstInvocation <= item) lo = mid; else hi = mid - 1u;
+    }
+    const Job job = jobs[lo];
+    const uint k = item - job.firstInvocation;
+    if (k >= job.vertexCount) return;
+
+    const uint source = (job.firstVertex + k) * settings.strideWords;
+    const uint posed = (job.posedFirstVertex + k) * settings.strideWords;
+
+    // the blended joint matrix, three rows
+    const uvec4 s = skin[job.firstSkinRecord + k];
+    const uint joint[4] = uint[4](s.x & 0xFFFFu, s.x >> 16, s.y & 0xFFFFu, s.y >> 16);
+    const float weight[4] = float[4](float(s.z & 0xFFFFu), float(s.z >> 16), float(s.w & 0xFFFFu), float(s.w >> 16));
+    vec4 r0 = vec4(0.0), r1 = vec4(0.0), r2 = vec4(0.0);
+    for (int i = 0; i < 4; ++i)
+    {
+        if (weight[i] == 0.0) continue;
+        const float w = weight[i] / 65535.0;
+        const uint row = (job.paletteBase + joint[i]) * 3u;
+        r0 += w * jointRows[row];
+        r1 += w * jointRows[row + 1u];
+        r2 += w * jointRows[row + 2u];
+    }
+
+    for (uint word = 0u; word < settings.strideWords; ++word) posedWords[posed + word] = sourceWords[source + word];
+
+    const vec4 p = vec4(readVec3(source + settings.positionWord), 1.0);
+    writeVec3(posed + settings.positionWord, vec3(dot(r0, p), dot(r1, p), dot(r2, p)));
+
+    if (settings.normalWord != 0xFFFFFFFFu)
+    {
+        const vec3 n = readVec3(source + settings.normalWord);
+        vec3 turned = vec3(dot(r0.xyz, n), dot(r1.xyz, n), dot(r2.xyz, n));
+        const float len = length(turned);
+        writeVec3(posed + settings.normalWord, len > 0.0 ? turned / len : n);
+    }
+}

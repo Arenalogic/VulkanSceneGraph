@@ -212,6 +212,8 @@ set(SOURCES
     animation/JointSampler.cpp
     animation/MorphSampler.cpp
     animation/CameraSampler.cpp
+    animation/ComputeSkinning.cpp
+    animation/ComputeSkinning_spirv.cpp
     animation/TransformSampler.cpp
 
     ui/UIEvent.cpp

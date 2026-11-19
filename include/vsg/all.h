@@ -93,6 +93,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include <vsg/animation/AnimationManager.h>
 #include <vsg/animation/CameraAnimationHandler.h>
 #include <vsg/animation/CameraSampler.h>
+#include <vsg/animation/ComputeSkinning.h>
 #include <vsg/animation/FindAnimations.h>
 #include <vsg/animation/Joint.h>
 #include <vsg/animation/JointSampler.h>
