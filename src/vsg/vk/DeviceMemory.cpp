@@ -63,6 +63,13 @@ DeviceMemory::DeviceMemory(Device* device, const VkMemoryRequirements& memRequir
         throw Exception{"Error: vsg::DeviceMemory::create(...) failed to create DeviceMemory, no usable memory type found.", VK_ERROR_FORMAT_NOT_SUPPORTED};
     }
     uint32_t memoryTypeIndex = i;
+    _memoryTypeIndex = memoryTypeIndex;
+
+    // remember the allocate flags so that pools only share memory with buffers that need the same flags
+    for (auto next = static_cast<const VkBaseInStructure*>(pNextAllocInfo); next != nullptr; next = next->pNext)
+    {
+        if (next->sType == VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO) _allocateFlags = reinterpret_cast<const VkMemoryAllocateFlagsInfo*>(next)->flags;
+    }
 
 #if DO_CHECK
     if (properties & VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT)
@@ -201,7 +208,7 @@ void DeviceMemory::report(LogOutput& out) const
 {
     out.enter("DeviceMemory::report(..)");
     out("_memoryRequirements = { size = ", _memoryRequirements.size, ", alignment = ", _memoryRequirements.alignment, ", memoryTypeBits = ", _memoryRequirements.memoryTypeBits, "}");
-    out("_properties = ", _properties);
+    out("_properties = ", _properties, ", _memoryTypeIndex = ", _memoryTypeIndex, ", _allocateFlags = ", _allocateFlags);
     _memorySlots.report(out);
     out.leave();
 }

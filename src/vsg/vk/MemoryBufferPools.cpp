@@ -146,14 +146,23 @@ MemoryBufferPools::DeviceMemoryOffset MemoryBufferPools::reserveMemory(VkMemoryR
     VkDeviceSize totalSize = memRequirements.size;
     // vsg::info("MemoryBufferPools::reserveMemory() ", totalSize, ", device->availableMemory() = ", device->availableMemory());
 
+    VkMemoryAllocateFlags allocateFlags = 0;
+    for (auto next = static_cast<const VkBaseInStructure*>(pNextAllocInfo); next != nullptr; next = next->pNext)
+    {
+        if (next->sType == VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO) allocateFlags = reinterpret_cast<const VkMemoryAllocateFlagsInfo*>(next)->flags;
+    }
+
     std::scoped_lock<std::mutex> lock(_mutex);
 
     ref_ptr<DeviceMemory> deviceMemory;
     MemorySlots::OptionalOffset reservedSlot(false, 0);
 
+    // a block is shared only by requests that its memory type, its property flags and its allocate flags all serve
     for (auto& memoryPool : memoryPools)
     {
-        if (((memoryPool->getMemoryRequirements().memoryTypeBits & memRequirements.memoryTypeBits) == memRequirements.memoryTypeBits) &&
+        if ((memRequirements.memoryTypeBits & (1u << memoryPool->getMemoryTypeIndex())) != 0 &&
+            (memoryPool->getMemoryPropertyFlags() & memoryPropertiesFlags) == memoryPropertiesFlags &&
+            memoryPool->getMemoryAllocateFlags() == allocateFlags &&
             memoryPool->maximumAvailableSpace() >= totalSize)
         {
             reservedSlot = memoryPool->reserve(totalSize, memRequirements.alignment);

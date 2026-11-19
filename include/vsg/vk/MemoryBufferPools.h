@@ -53,6 +53,8 @@ namespace vsg
         ref_ptr<BufferInfo> reserveBuffer(VkDeviceSize totalSize, VkDeviceSize alignment, VkBufferUsageFlags bufferUsageFlags, VkSharingMode sharingMode, VkMemoryPropertyFlags memoryProperties);
 
         using DeviceMemoryOffset = std::pair<ref_ptr<DeviceMemory>, VkDeviceSize>;
+        /// reserve memory from a DeviceMemory of the pools that has a memory type allowed by memRequirements, all of memoryProperties,
+        /// and the same VkMemoryAllocateFlags as a VkMemoryAllocateFlagsInfo in the pNextAllocInfo chain (0 when there is none).
         DeviceMemoryOffset reserveMemory(VkMemoryRequirements memRequirements, VkMemoryPropertyFlags memoryProperties, void* pNextAllocInfo = nullptr);
 
         VkResult reserve(ResourceRequirements& requirements);

@@ -43,6 +43,13 @@ namespace vsg
         const VkMemoryRequirements& getMemoryRequirements() const { return _memoryRequirements; }
         const VkMemoryPropertyFlags& getMemoryPropertyFlags() const { return _properties; }
 
+        /// index of the memory type the memory was allocated from
+        uint32_t getMemoryTypeIndex() const { return _memoryTypeIndex; }
+
+        /// VkMemoryAllocateFlags of the VkMemoryAllocateFlagsInfo found in the pNextAllocInfo chain at allocation, 0 if there was none.
+        /// Memory allocated with VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT can back buffers whose device address is taken.
+        VkMemoryAllocateFlags getMemoryAllocateFlags() const { return _allocateFlags; }
+
         MemorySlots::OptionalOffset reserve(VkDeviceSize size);
         MemorySlots::OptionalOffset reserve(VkDeviceSize size, VkDeviceSize alignment);
         void release(VkDeviceSize offset, VkDeviceSize size);
@@ -64,6 +71,8 @@ namespace vsg
         VkDeviceMemory _deviceMemory;
         VkMemoryRequirements _memoryRequirements;
         VkMemoryPropertyFlags _properties;
+        uint32_t _memoryTypeIndex = 0;
+        VkMemoryAllocateFlags _allocateFlags = 0;
         ref_ptr<Device> _device;
 
         mutable std::mutex _mutex;
