@@ -190,6 +190,7 @@ set(SOURCES
 
     raytracing/AccelerationGeometry.cpp
     raytracing/AccelerationStructure.cpp
+    raytracing/AccelerationStructureBuilder.cpp
     raytracing/BottomLevelAccelerationStructure.cpp
     raytracing/BuildAccelerationStructureTraversal.cpp
     raytracing/DescriptorAccelerationStructure.cpp

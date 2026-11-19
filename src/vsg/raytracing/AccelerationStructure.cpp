@@ -37,11 +37,13 @@ AccelerationStructure::AccelerationStructure(VkAccelerationStructureTypeKHR type
 
     _accelerationStructureBuildGeometryInfo.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_GEOMETRY_INFO_KHR;
     _accelerationStructureBuildGeometryInfo.type = type;
-    _accelerationStructureBuildGeometryInfo.flags = VK_BUILD_ACCELERATION_STRUCTURE_PREFER_FAST_TRACE_BIT_KHR;
+    _accelerationStructureBuildGeometryInfo.flags = buildFlags;
 }
 
 AccelerationStructure::~AccelerationStructure()
 {
+    releaseRetired();
+
     if (_accelerationStructure)
     {
         auto extensions = _device->getExtensions();
@@ -49,39 +51,160 @@ AccelerationStructure::~AccelerationStructure()
     }
 }
 
-void AccelerationStructure::compile(Context& context)
+void AccelerationStructure::createStructure(Device* device, VkDeviceSize size, VkAccelerationStructureKHR& structure, ref_ptr<BufferInfo>& storage, uint64_t& handle)
 {
-    auto extensions = context.device->getExtensions();
+    auto extensions = device->getExtensions();
+    VkBufferUsageFlags usage = VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT;
+
+    if (storage)
+    {
+        // a range the caller placed: of the structure's size or more, at an offset the structure may start at
+        if (!storage->buffer || storage->range < size || (storage->offset % storageAlignment) != 0)
+        {
+            throw Exception{"Error: vsg::AccelerationStructure storage must be a buffer range of the structure's size or more at a multiple of 256 bytes.", VK_ERROR_INITIALIZATION_FAILED};
+        }
+    }
+    else if (memoryPools)
+    {
+        storage = memoryPools->reserveBuffer(size, storageAlignment, usage, VK_SHARING_MODE_EXCLUSIVE, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT);
+        if (!storage)
+        {
+            throw Exception{"Error: vsg::AccelerationStructure failed to reserve storage from memoryPools.", VK_ERROR_OUT_OF_DEVICE_MEMORY};
+        }
+    }
+    else
+    {
+        VkMemoryAllocateFlagsInfo memFlags = {};
+        memFlags.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO;
+        memFlags.flags = VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT;
+        auto buffer = vsg::createBufferAndMemory(device, size, usage, VK_SHARING_MODE_EXCLUSIVE, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &memFlags);
+        storage = BufferInfo::create(buffer, 0, size);
+    }
+
+    VkAccelerationStructureCreateInfoKHR createInfo = _accelerationStructureInfo;
+    createInfo.buffer = storage->buffer->vk(device->deviceID);
+    createInfo.offset = storage->offset;
+    createInfo.size = size;
+    VkResult result = extensions->vkCreateAccelerationStructureKHR(*device, &createInfo, nullptr, &structure);
+    if (result != VK_SUCCESS)
+    {
+        throw Exception{"Error: vsg::AccelerationStructure failed to create AccelerationStructure.", result};
+    }
+
+    VkAccelerationStructureDeviceAddressInfoKHR deviceAddressInfo{};
+    deviceAddressInfo.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_DEVICE_ADDRESS_INFO_KHR;
+    deviceAddressInfo.accelerationStructure = structure;
+    handle = extensions->vkGetAccelerationStructureDeviceAddressKHR(*device, &deviceAddressInfo);
+}
+
+void AccelerationStructure::computeBuildSizes(Device* device)
+{
+    auto extensions = device->getExtensions();
+
+    _accelerationStructureBuildGeometryInfo.flags = buildFlags;
+    _accelerationStructureBuildGeometryInfo.mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR;
 
     VkAccelerationStructureBuildSizesInfoKHR accelerationStructureBuildSizesInfo{};
     accelerationStructureBuildSizesInfo.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_BUILD_SIZES_INFO_KHR;
     extensions->vkGetAccelerationStructureBuildSizesKHR(
-        *context.device,
+        *device,
         VK_ACCELERATION_STRUCTURE_BUILD_TYPE_DEVICE_KHR,
         &_accelerationStructureBuildGeometryInfo,
         _geometryPrimitiveCounts.data(),
         &accelerationStructureBuildSizesInfo);
 
-    VkMemoryAllocateFlagsInfo memFlags = {};
-    memFlags.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO;
-    memFlags.flags = VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT;
-    _buffer = vsg::createBufferAndMemory(context.device, accelerationStructureBuildSizesInfo.accelerationStructureSize, VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_STORAGE_BIT_KHR | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT, VK_SHARING_MODE_EXCLUSIVE, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, &memFlags);
+    _requiredStorageSize = accelerationStructureBuildSizesInfo.accelerationStructureSize;
+    _requiredBuildScratchSize = accelerationStructureBuildSizesInfo.buildScratchSize;
+    _requiredUpdateScratchSize = (buildFlags & VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_UPDATE_BIT_KHR) ? accelerationStructureBuildSizesInfo.updateScratchSize : 0;
 
-    _accelerationStructureInfo.buffer = _buffer->vk(context.deviceID);
-    _accelerationStructureInfo.size = accelerationStructureBuildSizesInfo.accelerationStructureSize;
-    VkResult result = extensions->vkCreateAccelerationStructureKHR(*context.device, &_accelerationStructureInfo, nullptr, &_accelerationStructure);
-    if (result == VK_SUCCESS)
+    _buildRangeInfos.clear();
+    for (const auto count : _geometryPrimitiveCounts)
     {
-        VkAccelerationStructureDeviceAddressInfoKHR deviceAddressInfo{};
-        deviceAddressInfo.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_DEVICE_ADDRESS_INFO_KHR;
-        deviceAddressInfo.accelerationStructure = _accelerationStructure;
-        _handle = extensions->vkGetAccelerationStructureDeviceAddressKHR(*context.device, &deviceAddressInfo);
+        VkAccelerationStructureBuildRangeInfoKHR rangeInfo{};
+        rangeInfo.primitiveCount = count;
+        _buildRangeInfos.push_back(rangeInfo);
+    }
+}
 
-        _requiredBuildScratchSize = accelerationStructureBuildSizesInfo.buildScratchSize;
-        context.scratchBufferSize = std::max(_requiredBuildScratchSize, context.scratchBufferSize);
-    }
-    else
+void AccelerationStructure::allocate(Device* device, ref_ptr<BufferInfo> storage)
+{
+    if (_accelerationStructure)
     {
-        throw Exception{"Error: vsg::AccelerationStructure::compile(...) failed to create AccelerationStructure.", result};
+        device->getExtensions()->vkDestroyAccelerationStructureKHR(*device, _accelerationStructure, nullptr);
+        _accelerationStructure = VK_NULL_HANDLE;
+        _storage = {};
+        _handle = 0;
+        built = false;
     }
+
+    createStructure(device, _requiredStorageSize, _accelerationStructure, storage, _handle);
+    _storage = storage;
+    _accelerationStructureInfo.buffer = _storage->buffer->vk(device->deviceID);
+    _accelerationStructureInfo.offset = _storage->offset;
+    _accelerationStructureInfo.size = _requiredStorageSize;
+}
+
+void AccelerationStructure::compile(Context& context)
+{
+    computeBuildSizes(context.device);
+    allocate(context.device);
+    context.scratchBufferSize = std::max(_requiredBuildScratchSize, context.scratchBufferSize);
+}
+
+VkAccelerationStructureBuildGeometryInfoKHR AccelerationStructure::buildGeometryInfo(VkBuildAccelerationStructureModeKHR mode) const
+{
+    VkAccelerationStructureBuildGeometryInfoKHR info = _accelerationStructureBuildGeometryInfo;
+    info.flags = buildFlags;
+    info.mode = mode;
+    info.dstAccelerationStructure = _accelerationStructure;
+    info.srcAccelerationStructure = (mode == VK_BUILD_ACCELERATION_STRUCTURE_MODE_UPDATE_KHR) ? _accelerationStructure : VK_NULL_HANDLE;
+    info.scratchData.deviceAddress = 0;
+    return info;
+}
+
+bool AccelerationStructure::updatable() const
+{
+    return built && _accelerationStructure && (buildFlags & VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_UPDATE_BIT_KHR) != 0;
+}
+
+void AccelerationStructure::recordCompaction(VkCommandBuffer commandBuffer, VkDeviceSize compactedSize, ref_ptr<BufferInfo> storage)
+{
+    if (!_accelerationStructure || compactedSize == 0) return;
+
+    VkAccelerationStructureKHR compacted{};
+    uint64_t compactedHandle = 0;
+    createStructure(_device, compactedSize, compacted, storage, compactedHandle);
+
+    VkCopyAccelerationStructureInfoKHR copyInfo{};
+    copyInfo.sType = VK_STRUCTURE_TYPE_COPY_ACCELERATION_STRUCTURE_INFO_KHR;
+    copyInfo.src = _accelerationStructure;
+    copyInfo.dst = compacted;
+    copyInfo.mode = VK_COPY_ACCELERATION_STRUCTURE_MODE_COMPACT_KHR;
+    _device->getExtensions()->vkCmdCopyAccelerationStructureKHR(commandBuffer, &copyInfo);
+
+    _retired.push_back(Retired{_accelerationStructure, _storage});
+
+    _accelerationStructure = compacted;
+    _storage = storage;
+    _handle = compactedHandle;
+    _accelerationStructureInfo.buffer = _storage->buffer->vk(_device->deviceID);
+    _accelerationStructureInfo.offset = _storage->offset;
+    _accelerationStructureInfo.size = compactedSize;
+}
+
+void AccelerationStructure::recordCompaction(CommandBuffer& commandBuffer, VkDeviceSize compactedSize)
+{
+    recordCompaction(commandBuffer.vk(), compactedSize);
+}
+
+void AccelerationStructure::releaseRetired()
+{
+    if (_retired.empty()) return;
+
+    auto extensions = _device->getExtensions();
+    for (auto& retired : _retired)
+    {
+        extensions->vkDestroyAccelerationStructureKHR(*_device, retired.structure, nullptr);
+    }
+    _retired.clear();
 }
