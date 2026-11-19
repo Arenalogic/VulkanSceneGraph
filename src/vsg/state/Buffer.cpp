@@ -165,7 +165,7 @@ ref_ptr<Buffer> vsg::createBufferAndMemory(Device* device, VkDeviceSize size, Vk
         auto deviceMemoryBufferPools = device->deviceMemoryBufferPools.ref_ptr();
         if (deviceMemoryBufferPools)
         {
-            auto [memory, offset] = deviceMemoryBufferPools->reserveMemory(memRequirements, memoryProperties);
+            auto [memory, offset] = deviceMemoryBufferPools->reserveMemory(memRequirements, memoryProperties, pNextAllocInfo);
 
             buffer->bind(memory, offset);
             return buffer;
