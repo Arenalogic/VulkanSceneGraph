@@ -103,7 +103,10 @@ namespace vsg
         /// the largest number of instances the structure is created for, with instanceBuffer or instanceAddress
         uint32_t maxInstanceCount = 0;
 
-        /// the number of instances the next build reads, at most maxInstanceCount
+        /// the number of instances the next build reads, at most maxInstanceCount. With buildFlags including
+        /// VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_UPDATE_BIT_KHR an AccelerationStructureBuilder in update mode refits the structure
+        /// while the count stays the one it was built with (the instances' transforms, masks and structures may change),
+        /// and builds it again when the count changes.
         void setInstanceCount(uint32_t count);
         uint32_t instanceCount() const { return _buildRangeInfos.empty() ? 0 : _buildRangeInfos[0].primitiveCount; }
 

@@ -135,6 +135,7 @@ void AccelerationStructure::allocate(Device* device, ref_ptr<BufferInfo> storage
         _storage = {};
         _handle = 0;
         built = false;
+        _builtPrimitiveCounts.clear();
     }
 
     createStructure(device, _requiredStorageSize, _accelerationStructure, storage, _handle);
@@ -162,9 +163,23 @@ VkAccelerationStructureBuildGeometryInfoKHR AccelerationStructure::buildGeometry
     return info;
 }
 
+void AccelerationStructure::markBuilt(bool update)
+{
+    built = true;
+    if (update) return;
+    _builtPrimitiveCounts.clear();
+    for (const auto& range : _buildRangeInfos) _builtPrimitiveCounts.push_back(range.primitiveCount);
+}
+
 bool AccelerationStructure::updatable() const
 {
-    return built && _accelerationStructure && (buildFlags & VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_UPDATE_BIT_KHR) != 0;
+    if (!built || !_accelerationStructure || (buildFlags & VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_UPDATE_BIT_KHR) == 0) return false;
+    if (_builtPrimitiveCounts.size() != _buildRangeInfos.size()) return false;
+    for (size_t i = 0; i < _buildRangeInfos.size(); ++i)
+    {
+        if (_buildRangeInfos[i].primitiveCount != _builtPrimitiveCounts[i]) return false;
+    }
+    return true;
 }
 
 void AccelerationStructure::recordCompaction(VkCommandBuffer commandBuffer, VkDeviceSize compactedSize, ref_ptr<BufferInfo> storage)

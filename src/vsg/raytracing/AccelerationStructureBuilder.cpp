@@ -88,7 +88,7 @@ void AccelerationStructureBuilder::record(VkCommandBuffer commandBuffer, const A
 
         _buildInfos.push_back(info);
         _rangeInfos.push_back(structure->buildRangeInfos().data());
-        structure->built = true;
+        structure->markBuilt(update);
         if (update) ++structureUpdateCount;
     }
 
