@@ -23,12 +23,21 @@ namespace vsg
 {
 
     /// AccelerationGeometry encapsulates settings for acceleration geometries.
+    ///
+    /// The triangles come from Data (verts and indices, copied into buffers of the geometry's own at compile),
+    /// from ranges of buffers that already hold them (vertexBuffer and indexBuffer, read in place by the build: no copy),
+    /// or from device addresses in buffers the caller owns (vertexAddress and indexAddress, read in place as well).
+    /// The in-place forms take any vertex layout: the position is read at the start of each vertexStride bytes, so a range of
+    /// the vertex buffer a draw binds serves the structure build as it is, and they need no Context: compile(Device*).
     class VSG_DECLSPEC AccelerationGeometry : public Inherit<Object, AccelerationGeometry>
     {
     public:
         AccelerationGeometry();
 
         void compile(Context& context);
+
+        /// fill the geometry of an in-place form (buffer ranges or device addresses); again after an address changes
+        void compile(Device* device);
 
         operator VkAccelerationStructureGeometryKHR() const { return _geometry; }
 
@@ -37,6 +46,38 @@ namespace vsg
 
         void assignVertices(ref_ptr<vsg::Data> in_vertices);
         void assignIndices(ref_ptr<vsg::Data> in_indices);
+
+        /// vertices in an existing buffer range, its first vertex at vertexBuffer->offset; the buffer needs VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT
+        /// and VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR.
+        ref_ptr<BufferInfo> vertexBuffer;
+        uint32_t vertexCount = 0;
+        VkDeviceSize vertexStride = 0;
+        VkFormat vertexFormat = VK_FORMAT_R32G32B32_SFLOAT;
+
+        /// triangle list indices in an existing buffer range, relative to the first vertex of vertexBuffer; same usage flags as vertexBuffer.
+        ref_ptr<BufferInfo> indexBuffer;
+        uint32_t indexCount = 0;
+        VkIndexType indexType = VK_INDEX_TYPE_UINT32;
+
+        /// VkGeometryFlagsKHR of the geometry
+        VkGeometryFlagsKHR geometryFlags = VK_GEOMETRY_OPAQUE_BIT_KHR;
+
+        void assignVertices(ref_ptr<BufferInfo> in_vertexBuffer, uint32_t in_vertexCount, VkDeviceSize in_vertexStride, VkFormat in_vertexFormat = VK_FORMAT_R32G32B32_SFLOAT);
+        void assignIndices(ref_ptr<BufferInfo> in_indexBuffer, uint32_t in_indexCount, VkIndexType in_indexType = VK_INDEX_TYPE_UINT32);
+
+        /// vertices and indices at device addresses of buffers the caller owns and keeps alive while the structure is built or refitted
+        /// (same usage flags as vertexBuffer); used when vertexBuffer and indexBuffer are not set.
+        VkDeviceAddress vertexAddress = 0;
+        VkDeviceAddress indexAddress = 0;
+
+        void assignVertices(VkDeviceAddress in_vertexAddress, uint32_t in_vertexCount, VkDeviceSize in_vertexStride, VkFormat in_vertexFormat = VK_FORMAT_R32G32B32_SFLOAT);
+        void assignIndices(VkDeviceAddress in_indexAddress, uint32_t in_indexCount, VkIndexType in_indexType = VK_INDEX_TYPE_UINT32);
+
+        /// true for the in-place forms
+        bool inPlace() const { return (vertexBuffer && indexBuffer) || vertexCount != 0; }
+
+        /// number of triangles
+        uint32_t primitiveCount() const;
 
     protected:
         // compiled data

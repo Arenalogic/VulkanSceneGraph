@@ -13,6 +13,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include <algorithm>
 
 #include <vsg/commands/BindIndexBuffer.h>
+#include <vsg/core/Exception.h>
 #include <vsg/raytracing/AccelerationGeometry.h>
 #include <vsg/vk/CommandBuffer.h>
 #include <vsg/vk/Context.h>
@@ -37,10 +38,78 @@ void AccelerationGeometry::assignIndices(ref_ptr<vsg::Data> in_indices)
     indices = in_indices;
 }
 
+void AccelerationGeometry::assignVertices(ref_ptr<BufferInfo> in_vertexBuffer, uint32_t in_vertexCount, VkDeviceSize in_vertexStride, VkFormat in_vertexFormat)
+{
+    vertexBuffer = in_vertexBuffer;
+    vertexCount = in_vertexCount;
+    vertexStride = in_vertexStride;
+    vertexFormat = in_vertexFormat;
+}
+
+void AccelerationGeometry::assignIndices(ref_ptr<BufferInfo> in_indexBuffer, uint32_t in_indexCount, VkIndexType in_indexType)
+{
+    indexBuffer = in_indexBuffer;
+    indexCount = in_indexCount;
+    indexType = in_indexType;
+}
+
+void AccelerationGeometry::assignVertices(VkDeviceAddress in_vertexAddress, uint32_t in_vertexCount, VkDeviceSize in_vertexStride, VkFormat in_vertexFormat)
+{
+    vertexAddress = in_vertexAddress;
+    vertexCount = in_vertexCount;
+    vertexStride = in_vertexStride;
+    vertexFormat = in_vertexFormat;
+}
+
+void AccelerationGeometry::assignIndices(VkDeviceAddress in_indexAddress, uint32_t in_indexCount, VkIndexType in_indexType)
+{
+    indexAddress = in_indexAddress;
+    indexCount = in_indexCount;
+    indexType = in_indexType;
+}
+
+uint32_t AccelerationGeometry::primitiveCount() const
+{
+    if (inPlace()) return indexCount / 3;
+    if (indices) return static_cast<uint32_t>(indices->valueCount() / 3);
+    return 0;
+}
+
+void AccelerationGeometry::compile(Device* device)
+{
+    // read the triangles in place: no copy into buffers of the geometry's own
+    const bool buffers = vertexBuffer && indexBuffer;
+    _geometry.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR;
+    _geometry.geometryType = VK_GEOMETRY_TYPE_TRIANGLES_KHR;
+    _geometry.geometry.triangles.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_TRIANGLES_DATA_KHR;
+    _geometry.geometry.triangles.vertexData.deviceAddress = buffers ? vertexBuffer->deviceAddress(device->deviceID) : vertexAddress;
+    _geometry.geometry.triangles.maxVertex = vertexCount > 0 ? vertexCount - 1 : 0;
+    _geometry.geometry.triangles.vertexStride = vertexStride;
+    _geometry.geometry.triangles.vertexFormat = vertexFormat;
+    _geometry.geometry.triangles.indexData.deviceAddress = buffers ? indexBuffer->deviceAddress(device->deviceID) : indexAddress;
+    _geometry.geometry.triangles.indexType = indexType;
+    _geometry.geometry.triangles.pNext = nullptr;
+    _geometry.flags = geometryFlags;
+    _geometry.pNext = nullptr;
+
+    // the address form may be sized before its addresses are known; buffer ranges must be bound
+    if (buffers && (_geometry.geometry.triangles.vertexData.deviceAddress == 0 || _geometry.geometry.triangles.indexData.deviceAddress == 0))
+    {
+        throw Exception{"Error: vsg::AccelerationGeometry::compile(...) vertexBuffer and indexBuffer need bound buffers with VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT."};
+    }
+}
+
 void AccelerationGeometry::compile(Context& context)
 {
-    if (!verts) return;                                                                      // no data set
+    if (inPlace())
+    {
+        compile(context.device);
+        return;
+    }
+
     if (_geometry.geometry.triangles.vertexData.deviceAddress != VkDeviceAddress{0}) return; // already compiled
+
+    if (!verts) return; // no data set
 
     uint32_t vertcount = static_cast<uint32_t>(verts->valueCount());
     uint32_t strideSize = static_cast<uint32_t>(verts->valueSize());

@@ -12,6 +12,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 
 #include <algorithm>
 
+#include <vsg/core/Exception.h>
 #include <vsg/raytracing/TopLevelAccelerationStructure.h>
 
 #include <vsg/vk/CommandBuffer.h>
@@ -34,10 +35,61 @@ TopLevelAccelerationStructure::TopLevelAccelerationStructure(Device* device) :
 {
 }
 
+void TopLevelAccelerationStructure::setInstanceCount(uint32_t count)
+{
+    if (!_buildRangeInfos.empty()) _buildRangeInfos[0].primitiveCount = std::min(count, maxInstanceCount);
+}
+
+void TopLevelAccelerationStructure::setInstanceAddress(VkDeviceAddress address)
+{
+    instanceAddress = address;
+    if (!instanceBuffer) _vkGeometry.geometry.instances.data.deviceAddress = address;
+}
+
+void TopLevelAccelerationStructure::computeBuildSizes(Device* device)
+{
+    if (!instanceBuffer && !geometryInstances.empty())
+    {
+        // the copied form: compile() has filled the geometry and the counts
+        Inherit::computeBuildSizes(device);
+        return;
+    }
+
+    _vkGeometry = {};
+    _vkGeometry.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_KHR;
+    _vkGeometry.geometryType = VK_GEOMETRY_TYPE_INSTANCES_KHR;
+    _vkGeometry.flags = VK_GEOMETRY_OPAQUE_BIT_KHR;
+    _vkGeometry.geometry.instances.sType = VK_STRUCTURE_TYPE_ACCELERATION_STRUCTURE_GEOMETRY_INSTANCES_DATA_KHR;
+    _vkGeometry.geometry.instances.arrayOfPointers = VK_FALSE;
+    _vkGeometry.geometry.instances.data.deviceAddress = instanceBuffer ? instanceBuffer->deviceAddress(device->deviceID) : instanceAddress;
+    if (instanceBuffer && _vkGeometry.geometry.instances.data.deviceAddress == 0)
+    {
+        throw Exception{"Error: vsg::TopLevelAccelerationStructure instanceBuffer needs a bound buffer with VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT."};
+    }
+
+    _accelerationStructureBuildGeometryInfo.geometryCount = 1;
+    _accelerationStructureBuildGeometryInfo.pGeometries = &_vkGeometry;
+    _geometryPrimitiveCounts = {maxInstanceCount};
+
+    Inherit::computeBuildSizes(device);
+}
+
 void TopLevelAccelerationStructure::compile(Context& context)
 {
+    if (_accelerationStructure) return; // already compiled
+
+    if (instanceBuffer || instanceAddress != 0)
+    {
+        // the instance records are read in place from the device buffer the caller fills
+        if (maxInstanceCount == 0) return; // no data
+
+        Inherit::compile(context);
+
+        if (compileAddsBuildCommand) context.buildAccelerationStructureCommands.push_back(BuildAccelerationStructureCommand::create(context.device, _accelerationStructureBuildGeometryInfo, _accelerationStructure, _geometryPrimitiveCounts));
+        return;
+    }
+
     if (geometryInstances.empty()) return; // no data
-    if (_instances) return;                // already compiled
 
     // allocate instances array to size of reference bottom level geoms list
     _instances = VkGeometryInstanceArray::create(static_cast<uint32_t>(geometryInstances.size()));
@@ -76,5 +128,5 @@ void TopLevelAccelerationStructure::compile(Context& context)
 
     Inherit::compile(context);
 
-    context.buildAccelerationStructureCommands.push_back(BuildAccelerationStructureCommand::create(context.device, _accelerationStructureBuildGeometryInfo, _accelerationStructure, _geometryPrimitiveCounts));
+    if (compileAddsBuildCommand) context.buildAccelerationStructureCommands.push_back(BuildAccelerationStructureCommand::create(context.device, _accelerationStructureBuildGeometryInfo, _accelerationStructure, _geometryPrimitiveCounts));
 }

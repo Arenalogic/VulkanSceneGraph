@@ -25,24 +25,31 @@ BottomLevelAccelerationStructure::BottomLevelAccelerationStructure(Device* devic
 
 void BottomLevelAccelerationStructure::compile(Context& context)
 {
-    if (geometries.empty()) return;                        // no data
-    if (_vkGeometries.size() == geometries.size()) return; // already compiled
+    if (geometries.empty()) return;  // no data
+    if (_accelerationStructure) return; // already compiled
 
     for (auto& geom : geometries)
     {
         geom->compile(context);
-        _vkGeometries.push_back(*geom);
     }
-
-    // set the additional acceleration structure info used in the base AccelerationStructure compile function
-    for (const auto& geom : geometries)
-    {
-        _geometryPrimitiveCounts.push_back(static_cast<uint32_t>(geom->indices->valueCount() / 3));
-    }
-    _accelerationStructureBuildGeometryInfo.geometryCount = static_cast<uint32_t>(geometries.size());
-    _accelerationStructureBuildGeometryInfo.pGeometries = _vkGeometries.data();
 
     Inherit::compile(context);
 
-    context.buildAccelerationStructureCommands.push_back(BuildAccelerationStructureCommand::create(context.device, _accelerationStructureBuildGeometryInfo, _accelerationStructure, _geometryPrimitiveCounts));
+    if (compileAddsBuildCommand) context.buildAccelerationStructureCommands.push_back(BuildAccelerationStructureCommand::create(context.device, _accelerationStructureBuildGeometryInfo, _accelerationStructure, _geometryPrimitiveCounts));
+}
+
+void BottomLevelAccelerationStructure::computeBuildSizes(Device* device)
+{
+    _vkGeometries.clear();
+    _geometryPrimitiveCounts.clear();
+    for (auto& geom : geometries)
+    {
+        if (geom->inPlace()) geom->compile(device);
+        _vkGeometries.push_back(*geom);
+        _geometryPrimitiveCounts.push_back(geom->primitiveCount());
+    }
+    _accelerationStructureBuildGeometryInfo.geometryCount = static_cast<uint32_t>(_vkGeometries.size());
+    _accelerationStructureBuildGeometryInfo.pGeometries = _vkGeometries.data();
+
+    Inherit::computeBuildSizes(device);
 }

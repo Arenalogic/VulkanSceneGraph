@@ -89,6 +89,27 @@ namespace vsg
 
         GeometryInstances geometryInstances;
 
+        /// instances already in a device buffer, one VkAccelerationStructureInstanceKHR (64 bytes) each, read in place by the build (no copy),
+        /// so one instance table can feed raster and rays. Used instead of geometryInstances; the buffer needs
+        /// VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT and VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR and an offset
+        /// that is a multiple of 16.
+        ref_ptr<BufferInfo> instanceBuffer;
+
+        /// the same, at a device address of a buffer the caller owns; used when instanceBuffer is not set. Settable between builds
+        /// (setInstanceAddress()) when the caller's table moves.
+        VkDeviceAddress instanceAddress = 0;
+        void setInstanceAddress(VkDeviceAddress address);
+
+        /// the largest number of instances the structure is created for, with instanceBuffer or instanceAddress
+        uint32_t maxInstanceCount = 0;
+
+        /// the number of instances the next build reads, at most maxInstanceCount
+        void setInstanceCount(uint32_t count);
+        uint32_t instanceCount() const { return _buildRangeInfos.empty() ? 0 : _buildRangeInfos[0].primitiveCount; }
+
+        /// size the structure for maxInstanceCount instances read in place; needs no Context
+        void computeBuildSizes(Device* device) override;
+
     protected:
         // compiled data
         ref_ptr<VkGeometryInstanceArray> _instances;

@@ -26,6 +26,9 @@ namespace vsg
 
         void compile(Context& context) override;
 
+        /// collect the geometries as they are now (in-place geometries are filled again, so changed addresses are taken) and size the structure
+        void computeBuildSizes(Device* device) override;
+
         AccelerationGeometries geometries;
 
     protected:
