@@ -121,7 +121,13 @@ ref_ptr<BufferInfo> MemoryBufferPools::reserveBuffer(VkDeviceSize totalSize, VkD
     VkMemoryRequirements memRequirements;
     vkGetBufferMemoryRequirements(*device, bufferInfo->buffer->vk(device->deviceID), &memRequirements);
 
-    auto reservedMemorySlot = reserveMemory(memRequirements, memoryPropertiesFlags);
+    // a buffer whose device address is taken needs memory allocated with VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT
+    VkMemoryAllocateFlagsInfo memoryAllocateFlagsInfo{};
+    memoryAllocateFlagsInfo.sType = VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_FLAGS_INFO;
+    memoryAllocateFlagsInfo.flags = VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT;
+    void* pNextAllocInfo = (bufferUsageFlags & VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT) ? &memoryAllocateFlagsInfo : nullptr;
+
+    auto reservedMemorySlot = reserveMemory(memRequirements, memoryPropertiesFlags, pNextAllocInfo);
 
     if (!reservedMemorySlot.first)
     {
