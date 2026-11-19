@@ -64,6 +64,10 @@ namespace vsg
         /// When bufferUsageFlags includes VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT the buffer's memory is allocated with VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT.
         ref_ptr<BufferInfo> reserveBuffer(VkDeviceSize totalSize, VkDeviceSize alignment, VkBufferUsageFlags bufferUsageFlags, VkSharingMode sharingMode, VkMemoryPropertyFlags memoryProperties);
 
+        /// reserveBuffer() for a buffer shared by several queue families: with VK_SHARING_MODE_CONCURRENT the pooled buffer is made with
+        /// queueFamilyIndices, and only a pooled buffer of the same families serves the request. One family, or none, means VK_SHARING_MODE_EXCLUSIVE.
+        ref_ptr<BufferInfo> reserveBuffer(VkDeviceSize totalSize, VkDeviceSize alignment, VkBufferUsageFlags bufferUsageFlags, VkSharingMode sharingMode, const std::vector<uint32_t>& queueFamilyIndices, VkMemoryPropertyFlags memoryProperties);
+
         using DeviceMemoryOffset = std::pair<ref_ptr<DeviceMemory>, VkDeviceSize>;
 
         /// reserve memory from a DeviceMemory of the pools that has a memory type allowed by memRequirements, all of memoryProperties,

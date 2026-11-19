@@ -36,6 +36,10 @@ namespace vsg
         VkBufferUsageFlags usage;
         VkSharingMode sharingMode;
 
+        /// queue families that share the buffer when sharingMode is VK_SHARING_MODE_CONCURRENT (at least two distinct ones);
+        /// ignored for VK_SHARING_MODE_EXCLUSIVE.
+        std::vector<uint32_t> queueFamilyIndices;
+
         /// return the number of VulkanData entries.
         uint32_t sizeVulkanData() const { return _vulkanData.size(); }
 

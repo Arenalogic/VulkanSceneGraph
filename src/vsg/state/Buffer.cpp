@@ -121,6 +121,15 @@ bool Buffer::compile(Device* device)
     bufferInfo.size = size;
     bufferInfo.usage = usage;
     bufferInfo.sharingMode = sharingMode;
+    if (sharingMode == VK_SHARING_MODE_CONCURRENT)
+    {
+        if (queueFamilyIndices.size() < 2)
+        {
+            throw Exception{"Error: a VkBuffer with VK_SHARING_MODE_CONCURRENT needs at least two queue families in Buffer::queueFamilyIndices.", VK_ERROR_INITIALIZATION_FAILED};
+        }
+        bufferInfo.queueFamilyIndexCount = static_cast<uint32_t>(queueFamilyIndices.size());
+        bufferInfo.pQueueFamilyIndices = queueFamilyIndices.data();
+    }
 
     if (VkResult result = vkCreateBuffer(*device, &bufferInfo, device->getAllocationCallbacks(), &vd.buffer); result != VK_SUCCESS)
     {

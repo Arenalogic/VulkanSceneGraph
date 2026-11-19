@@ -88,6 +88,26 @@ size_t MemoryBufferPools::computeBufferCount() const
 
 ref_ptr<BufferInfo> MemoryBufferPools::reserveBuffer(VkDeviceSize totalSize, VkDeviceSize alignment, VkBufferUsageFlags bufferUsageFlags, VkSharingMode sharingMode, VkMemoryPropertyFlags memoryPropertiesFlags)
 {
+    return reserveBuffer(totalSize, alignment, bufferUsageFlags, sharingMode, {}, memoryPropertiesFlags);
+}
+
+ref_ptr<BufferInfo> MemoryBufferPools::reserveBuffer(VkDeviceSize totalSize, VkDeviceSize alignment, VkBufferUsageFlags bufferUsageFlags, VkSharingMode sharingMode, const std::vector<uint32_t>& in_queueFamilyIndices, VkMemoryPropertyFlags memoryPropertiesFlags)
+{
+    // the families that share the buffer, without repeats; fewer than two is an exclusive buffer
+    std::vector<uint32_t> queueFamilyIndices;
+    if (sharingMode == VK_SHARING_MODE_CONCURRENT)
+    {
+        for (auto family : in_queueFamilyIndices)
+        {
+            if (std::find(queueFamilyIndices.begin(), queueFamilyIndices.end(), family) == queueFamilyIndices.end()) queueFamilyIndices.push_back(family);
+        }
+        if (queueFamilyIndices.size() < 2)
+        {
+            sharingMode = VK_SHARING_MODE_EXCLUSIVE;
+            queueFamilyIndices.clear();
+        }
+    }
+
     ref_ptr<BufferInfo> bufferInfo = BufferInfo::create();
 
     {
@@ -95,7 +115,7 @@ ref_ptr<BufferInfo> MemoryBufferPools::reserveBuffer(VkDeviceSize totalSize, VkD
         for (auto& bufferFromPool : bufferPools)
         {
             auto bufferMemory = bufferFromPool->getDeviceMemory(device->deviceID);
-            if (bufferFromPool->usage == bufferUsageFlags && bufferFromPool->sharingMode == sharingMode && bufferFromPool->size >= totalSize &&
+            if (bufferFromPool->usage == bufferUsageFlags && bufferFromPool->sharingMode == sharingMode && bufferFromPool->queueFamilyIndices == queueFamilyIndices && bufferFromPool->size >= totalSize &&
                 bufferMemory && (bufferMemory->getMemoryPropertyFlags() & memoryPropertiesFlags) == memoryPropertiesFlags)
             {
                 MemorySlots::OptionalOffset reservedBufferSlot = bufferFromPool->reserve(totalSize, alignment);
@@ -119,6 +139,7 @@ ref_ptr<BufferInfo> MemoryBufferPools::reserveBuffer(VkDeviceSize totalSize, VkD
         VkDeviceSize deviceSize = std::max(totalSize, std::min(availableMemory, minimumBufferSize));
 
         bufferInfo->buffer = Buffer::create(deviceSize, bufferUsageFlags, sharingMode);
+        bufferInfo->buffer->queueFamilyIndices = queueFamilyIndices;
         bufferInfo->buffer->compile(device);
 
         MemorySlots::OptionalOffset reservedBufferSlot = bufferInfo->buffer->reserve(totalSize, alignment);
