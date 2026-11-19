@@ -82,7 +82,9 @@ ref_ptr<BufferInfo> MemoryBufferPools::reserveBuffer(VkDeviceSize totalSize, VkD
         std::scoped_lock<std::mutex> lock(_mutex);
         for (auto& bufferFromPool : bufferPools)
         {
-            if (bufferFromPool->usage == bufferUsageFlags && bufferFromPool->size >= totalSize)
+            auto bufferMemory = bufferFromPool->getDeviceMemory(device->deviceID);
+            if (bufferFromPool->usage == bufferUsageFlags && bufferFromPool->sharingMode == sharingMode && bufferFromPool->size >= totalSize &&
+                bufferMemory && (bufferMemory->getMemoryPropertyFlags() & memoryPropertiesFlags) == memoryPropertiesFlags)
             {
                 MemorySlots::OptionalOffset reservedBufferSlot = bufferFromPool->reserve(totalSize, alignment);
                 if (reservedBufferSlot.first)
