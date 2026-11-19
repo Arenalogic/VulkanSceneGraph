@@ -182,7 +182,10 @@ MemoryBufferPools::DeviceMemoryOffset MemoryBufferPools::reserveMemory(VkMemoryR
 
             try
             {
-                deviceMemory = vsg::DeviceMemory::create(device, memRequirements, memoryPropertiesFlags, pNextAllocInfo);
+                // allocate a block of at least minimumDeviceMemorySize that later requests share
+                VkMemoryRequirements blockRequirements = memRequirements;
+                blockRequirements.size = deviceSize;
+                deviceMemory = vsg::DeviceMemory::create(device, blockRequirements, memoryPropertiesFlags, pNextAllocInfo);
             }
             catch (...)
             {
