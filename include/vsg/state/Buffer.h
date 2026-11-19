@@ -56,6 +56,10 @@ namespace vsg
 
         VkDeviceSize getMemoryOffset(uint32_t deviceID) const { return _vulkanData[deviceID].memoryOffset; }
 
+        /// device address of the start of the buffer, 0 if the buffer has no VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT or is not bound to memory yet.
+        /// Taken once with vkGetBufferDeviceAddress and kept.
+        VkDeviceAddress deviceAddress(uint32_t deviceID) const;
+
         virtual bool compile(Device* device);
         virtual bool compile(Context& context);
 
@@ -68,6 +72,7 @@ namespace vsg
             ref_ptr<DeviceMemory> deviceMemory;
             VkDeviceSize memoryOffset = 0;
             VkDeviceSize size = 0;
+            VkDeviceAddress deviceAddress = 0;
             ref_ptr<Device> device;
 
             void release();

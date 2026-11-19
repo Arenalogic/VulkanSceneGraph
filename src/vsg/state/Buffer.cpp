@@ -86,6 +86,24 @@ VkResult Buffer::bind(DeviceMemory* deviceMemory, VkDeviceSize memoryOffset)
     return result;
 }
 
+VkDeviceAddress Buffer::deviceAddress(uint32_t deviceID) const
+{
+    std::scoped_lock<std::mutex> lock(_mutex);
+
+    auto& vd = const_cast<VulkanData&>(_vulkanData[deviceID]);
+    if (vd.deviceAddress != 0 || !vd.buffer || !vd.deviceMemory) return vd.deviceAddress;
+    if ((usage & VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT) == 0) return 0;
+
+    auto extensions = vd.device->getExtensions();
+    if (!extensions->vkGetBufferDeviceAddressKHR) return 0;
+
+    VkBufferDeviceAddressInfo addressInfo{};
+    addressInfo.sType = VK_STRUCTURE_TYPE_BUFFER_DEVICE_ADDRESS_INFO;
+    addressInfo.buffer = vd.buffer;
+    vd.deviceAddress = extensions->vkGetBufferDeviceAddressKHR(*vd.device, &addressInfo);
+    return vd.deviceAddress;
+}
+
 bool Buffer::compile(Device* device)
 {
     VulkanData& vd = _vulkanData[device->deviceID];

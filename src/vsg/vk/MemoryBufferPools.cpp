@@ -74,6 +74,18 @@ VkDeviceSize MemoryBufferPools::computeBufferTotalReserved() const
     return totalReservedSize;
 }
 
+size_t MemoryBufferPools::computeDeviceMemoryCount() const
+{
+    std::scoped_lock<std::mutex> lock(_mutex);
+    return memoryPools.size();
+}
+
+size_t MemoryBufferPools::computeBufferCount() const
+{
+    std::scoped_lock<std::mutex> lock(_mutex);
+    return bufferPools.size();
+}
+
 ref_ptr<BufferInfo> MemoryBufferPools::reserveBuffer(VkDeviceSize totalSize, VkDeviceSize alignment, VkBufferUsageFlags bufferUsageFlags, VkSharingMode sharingMode, VkMemoryPropertyFlags memoryPropertiesFlags)
 {
     ref_ptr<BufferInfo> bufferInfo = BufferInfo::create();

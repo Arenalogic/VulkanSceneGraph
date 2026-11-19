@@ -24,6 +24,11 @@ namespace vsg
 
     /// MemoryBufferPools manages a pool of vsg::DeviceMemory and vsg::Buffer that use them.
     /// Methods are provided for getting Buffer from the pool, sharing memory to make better use of device memory.
+    ///
+    /// Used as an arena: a few large buffers (minimumBufferSize) per usage, each reserveBuffer() a BufferInfo
+    /// with an offset into one of them; releasing the BufferInfo returns its range. A BufferInfo whose usage includes
+    /// VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT has a device address (BufferInfo::deviceAddress()), so draws
+    /// (by offset) and acceleration structure builds (by address) can use the same sub-allocation.
     class VSG_DECLSPEC MemoryBufferPools : public Inherit<Object, MemoryBufferPools>
     {
     public:
@@ -50,9 +55,17 @@ namespace vsg
         VkDeviceSize computeBufferTotalAvailable() const;
         VkDeviceSize computeBufferTotalReserved() const;
 
+        /// number of vkAllocateMemory allocations held by the pools
+        size_t computeDeviceMemoryCount() const;
+        /// number of VkBuffer held by the pools
+        size_t computeBufferCount() const;
+
+        /// reserve totalSize bytes, aligned to alignment (need not be a power of two, e.g. a vertex stride), from a buffer of the pools.
+        /// When bufferUsageFlags includes VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT the buffer's memory is allocated with VK_MEMORY_ALLOCATE_DEVICE_ADDRESS_BIT.
         ref_ptr<BufferInfo> reserveBuffer(VkDeviceSize totalSize, VkDeviceSize alignment, VkBufferUsageFlags bufferUsageFlags, VkSharingMode sharingMode, VkMemoryPropertyFlags memoryProperties);
 
         using DeviceMemoryOffset = std::pair<ref_ptr<DeviceMemory>, VkDeviceSize>;
+
         /// reserve memory from a DeviceMemory of the pools that has a memory type allowed by memRequirements, all of memoryProperties,
         /// and the same VkMemoryAllocateFlags as a VkMemoryAllocateFlagsInfo in the pNextAllocInfo chain (0 when there is none).
         DeviceMemoryOffset reserveMemory(VkMemoryRequirements memRequirements, VkMemoryPropertyFlags memoryProperties, void* pNextAllocInfo = nullptr);

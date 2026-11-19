@@ -53,6 +53,14 @@ namespace vsg
 
         explicit operator bool() const { return buffer.valid() && data.valid() && range != 0; }
 
+        /// device address of the start of this range: the buffer's device address plus offset, 0 if the buffer has none.
+        VkDeviceAddress deviceAddress(uint32_t deviceID) const
+        {
+            if (!buffer) return 0;
+            VkDeviceAddress address = buffer->deviceAddress(deviceID);
+            return address != 0 ? address + offset : 0;
+        }
+
         ref_ptr<Buffer> buffer;
         VkDeviceSize offset = 0;
         VkDeviceSize range = 0;

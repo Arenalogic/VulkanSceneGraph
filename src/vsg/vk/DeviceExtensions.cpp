@@ -39,7 +39,8 @@ DeviceExtensions::DeviceExtensions(Device* device)
     device->getProcAddr(vkGetRayTracingShaderGroupHandlesKHR, "vkGetRayTracingShaderGroupHandlesKHR");
     device->getProcAddr(vkCmdTraceRaysKHR, "vkCmdTraceRaysKHR");
 
-    device->getProcAddr(vkGetBufferDeviceAddressKHR, "vkGetBufferDeviceAddressKHR");
+    // core in Vulkan 1.2, VK_KHR_buffer_device_address before
+    device->getProcAddr(vkGetBufferDeviceAddressKHR, "vkGetBufferDeviceAddress", "vkGetBufferDeviceAddressKHR");
 
     // VK_EXT_mesh_shader
     device->getProcAddr(vkCmdDrawMeshTasksEXT, "vkCmdDrawMeshTasksEXT");
