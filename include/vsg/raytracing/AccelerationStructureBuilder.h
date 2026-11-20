@@ -42,7 +42,8 @@ namespace vsg
 
         /// record one batched build (VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR) or refit in place (VK_BUILD_ACCELERATION_STRUCTURE_MODE_UPDATE_KHR)
         /// of all structures, then a barrier that makes the structures visible to later builds and to shaders.
-        /// In update mode a structure that is updatable() is refitted and any other one is built.
+        /// In update mode a structure that is updatable() is refitted and any other one is built (counted in
+        /// structureUpdateRefusedCount when it was built before with ALLOW_UPDATE).
         void record(VkCommandBuffer commandBuffer, const AccelerationStructures& structures, VkBuildAccelerationStructureModeKHR mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR);
         void record(CommandBuffer& commandBuffer, const AccelerationStructures& structures, VkBuildAccelerationStructureModeKHR mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR);
 
@@ -64,6 +65,10 @@ namespace vsg
         /// number of structure builds and refits recorded so far, and of those the refits
         uint64_t structureBuildCount = 0;
         uint64_t structureUpdateCount = 0;
+
+        /// number of structures asked to refit (update mode, built before with ALLOW_UPDATE) that were built again instead, because
+        /// something a refit may not change had changed (AccelerationStructure::updatable())
+        uint64_t structureUpdateRefusedCount = 0;
 
         /// bytes of the scratch buffer
         VkDeviceSize scratchSize() const { return _scratch ? _scratch->range : 0; }

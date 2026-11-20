@@ -82,6 +82,11 @@ void AccelerationStructureBuilder::record(VkCommandBuffer commandBuffer, const A
     for (auto& structure : structures)
     {
         bool update = refits(*structure, mode);
+        if (mode == VK_BUILD_ACCELERATION_STRUCTURE_MODE_UPDATE_KHR && !update && structure->built &&
+            (structure->buildFlags & VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_UPDATE_BIT_KHR) != 0)
+        {
+            ++structureUpdateRefusedCount;
+        }
         auto info = structure->buildGeometryInfo(update ? VK_BUILD_ACCELERATION_STRUCTURE_MODE_UPDATE_KHR : VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR);
         info.scratchData.deviceAddress = scratchAddress;
         scratchAddress += alignUp(update ? structure->requiredUpdateScratchSize() : structure->requiredScratchSize(), _scratchAlignment);

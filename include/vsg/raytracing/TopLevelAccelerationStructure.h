@@ -113,6 +113,10 @@ namespace vsg
         /// size the structure for maxInstanceCount instances read in place; needs no Context
         void computeBuildSizes(Device* device) override;
 
+        /// the base description and the instance geometry's type, flags and arrayOfPointers (the instances' contents and their
+        /// address may change in a refit)
+        void describeBuild(std::vector<uint64_t>& description) const override;
+
     protected:
         // compiled data
         ref_ptr<VkGeometryInstanceArray> _instances;

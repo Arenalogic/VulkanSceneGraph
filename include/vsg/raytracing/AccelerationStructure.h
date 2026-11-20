@@ -91,13 +91,22 @@ namespace vsg
         /// true once the structure has been built at least once (set by AccelerationStructureBuilder), an update needs a built structure.
         bool built = false;
 
-        /// note a recorded build (update false) or refit (update true): a build remembers the primitive counts it was made with
+        /// note a recorded build (update false) or refit (update true): a build remembers its build description (describeBuild()),
+        /// everything about it a refit may not change
         void markBuilt(bool update);
 
-        /// true when the next build may refit the structure in place: it was built, with VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_UPDATE_BIT_KHR,
-        /// and every geometry has the primitive count of that build (Vulkan refits only the same number of triangles or instances).
-        /// A top level structure whose instance count changed is therefore built again, one whose instances only moved is refitted.
+        /// true when the next build may refit the structure in place: it was built with VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_UPDATE_BIT_KHR
+        /// and its build description is still the one of that build. Vulkan refits a structure only with the same build flags, the
+        /// same geometries of the same types and flags, the same primitive counts and, for triangles, the same vertex format, vertex
+        /// range (maxVertex), index type and index values, and the same presence of a transform; only positions (and for a top level
+        /// structure the instances' contents) may change. Anything else makes the structure one to build again: an
+        /// AccelerationStructureBuilder in update mode then builds it, and counts that as a refused refit.
+        /// The index values are identified by where they are (address) and their count, and by
+        /// AccelerationGeometry::topologyRevision for values rewritten in place.
         virtual bool updatable() const;
+
+        /// the build description: the words a refit must find unchanged (see updatable())
+        virtual void describeBuild(std::vector<uint64_t>& description) const;
 
         /// record the copy of the structure into new storage of compactedSize bytes (VK_COPY_ACCELERATION_STRUCTURE_MODE_COMPACT_KHR) and
         /// make the copy the structure: vk(), handle() and storage() change. The new storage is the given range (compactedSize bytes or more,
@@ -126,7 +135,7 @@ namespace vsg
         VkDeviceSize _requiredStorageSize = 0;
         VkDeviceSize _requiredBuildScratchSize;
         VkDeviceSize _requiredUpdateScratchSize = 0;
-        std::vector<uint32_t> _builtPrimitiveCounts;
+        std::vector<uint64_t> _builtDescription;
 
         struct Retired
         {

@@ -135,7 +135,7 @@ void AccelerationStructure::allocate(Device* device, ref_ptr<BufferInfo> storage
         _storage = {};
         _handle = 0;
         built = false;
-        _builtPrimitiveCounts.clear();
+        _builtDescription.clear();
     }
 
     createStructure(device, _requiredStorageSize, _accelerationStructure, storage, _handle);
@@ -167,19 +167,32 @@ void AccelerationStructure::markBuilt(bool update)
 {
     built = true;
     if (update) return;
-    _builtPrimitiveCounts.clear();
-    for (const auto& range : _buildRangeInfos) _builtPrimitiveCounts.push_back(range.primitiveCount);
+    _builtDescription.clear();
+    describeBuild(_builtDescription);
+}
+
+void AccelerationStructure::describeBuild(std::vector<uint64_t>& description) const
+{
+    description.push_back(static_cast<uint64_t>(_accelerationStructureInfo.type));
+    description.push_back(static_cast<uint64_t>(buildFlags));
+    description.push_back(_buildRangeInfos.size());
+    for (const auto& range : _buildRangeInfos)
+    {
+        description.push_back(range.primitiveCount);
+        description.push_back(range.primitiveOffset);
+        description.push_back(range.firstVertex);
+        description.push_back(range.transformOffset);
+    }
 }
 
 bool AccelerationStructure::updatable() const
 {
     if (!built || !_accelerationStructure || (buildFlags & VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_UPDATE_BIT_KHR) == 0) return false;
-    if (_builtPrimitiveCounts.size() != _buildRangeInfos.size()) return false;
-    for (size_t i = 0; i < _buildRangeInfos.size(); ++i)
-    {
-        if (_buildRangeInfos[i].primitiveCount != _builtPrimitiveCounts[i]) return false;
-    }
-    return true;
+    if (_builtDescription.empty()) return false;
+    std::vector<uint64_t> now;
+    now.reserve(_builtDescription.size());
+    describeBuild(now);
+    return now == _builtDescription;
 }
 
 void AccelerationStructure::recordCompaction(VkCommandBuffer commandBuffer, VkDeviceSize compactedSize, ref_ptr<BufferInfo> storage)

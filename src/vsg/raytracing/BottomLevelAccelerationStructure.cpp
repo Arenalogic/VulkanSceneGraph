@@ -38,6 +38,33 @@ void BottomLevelAccelerationStructure::compile(Context& context)
     if (compileAddsBuildCommand) context.buildAccelerationStructureCommands.push_back(BuildAccelerationStructureCommand::create(context.device, _accelerationStructureBuildGeometryInfo, _accelerationStructure, _geometryPrimitiveCounts));
 }
 
+void BottomLevelAccelerationStructure::describeBuild(std::vector<uint64_t>& description) const
+{
+    Inherit::describeBuild(description);
+    description.push_back(_vkGeometries.size());
+    for (size_t i = 0; i < _vkGeometries.size(); ++i)
+    {
+        const auto& g = _vkGeometries[i];
+        description.push_back(static_cast<uint64_t>(g.geometryType));
+        description.push_back(static_cast<uint64_t>(g.flags));
+        if (g.geometryType == VK_GEOMETRY_TYPE_TRIANGLES_KHR)
+        {
+            const auto& t = g.geometry.triangles;
+            description.push_back(static_cast<uint64_t>(t.vertexFormat));
+            description.push_back(t.maxVertex);
+            description.push_back(t.vertexStride);
+            description.push_back(static_cast<uint64_t>(t.indexType));
+            description.push_back(t.indexData.deviceAddress);
+            description.push_back(t.transformData.deviceAddress != 0 ? 1 : 0);
+        }
+        else if (g.geometryType == VK_GEOMETRY_TYPE_AABBS_KHR)
+        {
+            description.push_back(g.geometry.aabbs.stride);
+        }
+        description.push_back(i < geometries.size() && geometries[i] ? geometries[i]->topologyRevision : 0);
+    }
+}
+
 void BottomLevelAccelerationStructure::computeBuildSizes(Device* device)
 {
     _vkGeometries.clear();

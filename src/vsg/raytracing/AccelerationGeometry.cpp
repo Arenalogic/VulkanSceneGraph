@@ -36,6 +36,7 @@ void AccelerationGeometry::assignVertices(ref_ptr<vsg::Data> in_vertices)
 void AccelerationGeometry::assignIndices(ref_ptr<vsg::Data> in_indices)
 {
     indices = in_indices;
+    ++topologyRevision;
 }
 
 void AccelerationGeometry::assignVertices(ref_ptr<BufferInfo> in_vertexBuffer, uint32_t in_vertexCount, VkDeviceSize in_vertexStride, VkFormat in_vertexFormat)

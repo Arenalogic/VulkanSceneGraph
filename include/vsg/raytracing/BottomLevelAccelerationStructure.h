@@ -31,6 +31,10 @@ namespace vsg
 
         AccelerationGeometries geometries;
 
+        /// the base description and, per geometry as the build reads it: its type and flags, and for triangles the vertex format,
+        /// range and stride, the index type and where the indices are, whether a transform is given, and the geometry's topologyRevision
+        void describeBuild(std::vector<uint64_t>& description) const override;
+
     protected:
         // compiled data
         std::vector<VkAccelerationStructureGeometryKHR> _vkGeometries;

@@ -62,6 +62,10 @@ namespace vsg
         /// VkGeometryFlagsKHR of the geometry
         VkGeometryFlagsKHR geometryFlags = VK_GEOMETRY_OPAQUE_BIT_KHR;
 
+        /// count this up when the index values change where they are (same address, same count): a structure built before is then
+        /// built again rather than refitted (a refit may not change the triangles). assignIndices() with new Data counts it up.
+        uint32_t topologyRevision = 0;
+
         void assignVertices(ref_ptr<BufferInfo> in_vertexBuffer, uint32_t in_vertexCount, VkDeviceSize in_vertexStride, VkFormat in_vertexFormat = VK_FORMAT_R32G32B32_SFLOAT);
         void assignIndices(ref_ptr<BufferInfo> in_indexBuffer, uint32_t in_indexCount, VkIndexType in_indexType = VK_INDEX_TYPE_UINT32);
 

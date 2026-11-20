@@ -46,6 +46,14 @@ void TopLevelAccelerationStructure::setInstanceAddress(VkDeviceAddress address)
     if (!instanceBuffer) _vkGeometry.geometry.instances.data.deviceAddress = address;
 }
 
+void TopLevelAccelerationStructure::describeBuild(std::vector<uint64_t>& description) const
+{
+    Inherit::describeBuild(description);
+    description.push_back(static_cast<uint64_t>(_vkGeometry.geometryType));
+    description.push_back(static_cast<uint64_t>(_vkGeometry.flags));
+    description.push_back(_vkGeometry.geometry.instances.arrayOfPointers);
+}
+
 void TopLevelAccelerationStructure::computeBuildSizes(Device* device)
 {
     if (!instanceBuffer && !geometryInstances.empty())
