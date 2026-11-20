@@ -227,6 +227,12 @@ MemoryBufferPools::DeviceMemoryOffset MemoryBufferPools::reserveMemory(VkMemoryR
 
         VkDeviceSize deviceSize = std::max(totalSize, std::min(availableMemory, minimumDeviceMemorySize));
 
+        if (deviceSize <= availableMemory && approveAllocation && !approveAllocation(deviceSize))
+        {
+            debug("MemoryBufferPools::reserveMemory(", totalSize, ") a block of ", deviceSize, " was not approved.");
+            return {};
+        }
+
         if (deviceSize <= availableMemory)
         {
 
@@ -241,6 +247,8 @@ MemoryBufferPools::DeviceMemoryOffset MemoryBufferPools::reserveMemory(VkMemoryR
             {
                 // info("Could not allocate vsg::DeviceMemory(..) memRequirements.size = ", memRequirements.size);
             }
+
+            if (!deviceMemory && approveAllocation && approvedAllocationFailed) approvedAllocationFailed(deviceSize);
 
             if (deviceMemory)
             {

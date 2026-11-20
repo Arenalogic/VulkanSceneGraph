@@ -13,6 +13,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 </editor-fold> */
 
 #include <deque>
+#include <functional>
 #include <memory>
 
 #include <vsg/core/Object.h>
@@ -46,6 +47,14 @@ namespace vsg
 
         /// throw vsg::Exception when reserveMemory() fails to allocated memory on device.
         bool throwOutOfDeviceMemoryException = true;
+
+        /// when set, asked before the pools allocate a new block of device memory, with the block's size: false and the pools allocate
+        /// nothing (the reserve fails, as for memory the device does not have). An engine that keeps the card within a budget of its own
+        /// counts the block here. Called with the pools' lock held: it must not call back into the pools.
+        std::function<bool(VkDeviceSize size)> approveAllocation;
+
+        /// when set, told the size of a block approveAllocation() approved that the device then failed to allocate
+        std::function<void(VkDeviceSize size)> approvedAllocationFailed;
 
         /// hint whether the compile traversal should call MemoryBufferPools::reserve(requirements);
         bool compileTraversalUseReserve = true;
