@@ -89,14 +89,19 @@ namespace vsg
         void compile(Context& context) override;
         void record(CommandBuffer& commandBuffer) const override;
 
-        /// record into a command buffer of the caller's own, without a vsg::CommandBuffer
-        void record(VkCommandBuffer commandBuffer, uint32_t deviceID) const;
+        /// record into a command buffer of the caller's own, without a vsg::CommandBuffer. queueFlags are the VkQueueFlags of the
+        /// queue family the command buffer's pool was made for: the closing barrier names only stages that family supports.
+        void record(VkCommandBuffer commandBuffer, uint32_t deviceID, VkQueueFlags queueFlags) const;
 
         /// number of dispatches recorded so far
         mutable uint64_t dispatchCount = 0;
 
+        /// the destination stages and accesses of the last closing barrier record() made
+        mutable VkPipelineStageFlags lastBarrierDstStages = 0;
+        mutable VkAccessFlags lastBarrierDstAccess = 0;
+
     protected:
-        void recordDispatch(VkCommandBuffer commandBuffer, uint32_t deviceID) const;
+        void recordDispatch(VkCommandBuffer commandBuffer, uint32_t deviceID, VkQueueFlags queueFlags) const;
 
         ref_ptr<Device> _device;
         ref_ptr<PipelineLayout> _pipelineLayout;

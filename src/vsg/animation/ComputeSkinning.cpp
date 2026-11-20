@@ -14,6 +14,7 @@ THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLI
 #include <vsg/core/Exception.h>
 #include <vsg/state/DescriptorBuffer.h>
 #include <vsg/vk/CommandBuffer.h>
+#include <vsg/vk/CommandPool.h>
 #include <vsg/vk/Context.h>
 
 #include <algorithm>
@@ -36,6 +37,16 @@ namespace
     };
 
     static_assert(sizeof(ComputeSkinning::Job) == 32, "a skin job is 32 bytes on the device");
+
+    // the VkQueueFlags of the family a vsg::CommandBuffer's pool was made for
+    VkQueueFlags queueFlagsOf(const CommandBuffer& commandBuffer)
+    {
+        const CommandPool* pool = commandBuffer.getCommandPool();
+        const Device* device = commandBuffer.getDevice();
+        if (!pool || !device) return 0;
+        const auto& families = device->getPhysicalDevice()->getQueueFamilyProperties();
+        return pool->queueFamilyIndex < families.size() ? families[pool->queueFamilyIndex].queueFlags : 0;
+    }
 } // namespace
 
 ComputeSkinning::ComputeSkinning()
@@ -96,7 +107,7 @@ void ComputeSkinning::compile(Context& context)
     _bindDescriptorSet->compile(context);
 }
 
-void ComputeSkinning::recordDispatch(VkCommandBuffer commandBuffer, uint32_t deviceID) const
+void ComputeSkinning::recordDispatch(VkCommandBuffer commandBuffer, uint32_t deviceID, VkQueueFlags /*queueFlags*/) const
 {
     // the x dimension of a dispatch has at least 65535 groups on every device; more posed vertices take several dispatches
     const uint32_t maxInvocationsPerDispatch = 65535 * s_workgroupSize;
@@ -121,6 +132,8 @@ void ComputeSkinning::recordDispatch(VkCommandBuffer commandBuffer, uint32_t dev
         memoryBarrier.dstAccessMask |= VK_ACCESS_ACCELERATION_STRUCTURE_READ_BIT_KHR;
     }
     vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, dstStages, 0, 1, &memoryBarrier, 0, nullptr, 0, nullptr);
+    lastBarrierDstStages = dstStages;
+    lastBarrierDstAccess = memoryBarrier.dstAccessMask;
 }
 
 void ComputeSkinning::record(CommandBuffer& commandBuffer) const
@@ -132,20 +145,20 @@ void ComputeSkinning::record(CommandBuffer& commandBuffer) const
         // recorded within a RecordTraversal: keep the State's tracking of bound pipelines current
         _bindPipeline->record(commandBuffer);
         _bindDescriptorSet->record(commandBuffer);
-        recordDispatch(commandBuffer, commandBuffer.deviceID);
+        recordDispatch(commandBuffer, commandBuffer.deviceID, queueFlagsOf(commandBuffer));
     }
     else
     {
-        record(commandBuffer.vk(), commandBuffer.deviceID);
+        record(commandBuffer.vk(), commandBuffer.deviceID, queueFlagsOf(commandBuffer));
     }
 }
 
-void ComputeSkinning::record(VkCommandBuffer commandBuffer, uint32_t deviceID) const
+void ComputeSkinning::record(VkCommandBuffer commandBuffer, uint32_t deviceID, VkQueueFlags queueFlags) const
 {
     if (!_bindPipeline || jobCount == 0 || invocationCount == 0) return;
 
     vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, _bindPipeline->pipeline->vk(deviceID));
     VkDescriptorSet descriptorSet = _bindDescriptorSet->descriptorSet->vk(deviceID);
     vkCmdBindDescriptorSets(commandBuffer, VK_PIPELINE_BIND_POINT_COMPUTE, _pipelineLayout->vk(deviceID), 0, 1, &descriptorSet, 0, nullptr);
-    recordDispatch(commandBuffer, deviceID);
+    recordDispatch(commandBuffer, deviceID, queueFlags);
 }
