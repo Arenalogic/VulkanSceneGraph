@@ -78,6 +78,15 @@ namespace vsg
         /// bytes of device memory the structure occupies
         VkDeviceSize storageSize() const { return _storage ? _storage->range : 0; }
 
+        /// bytes the structure was created with (VkAccelerationStructureCreateInfoKHR::size): requiredStorageSize() at allocate(),
+        /// the compacted size after recordCompaction(); 0 before allocate()
+        VkDeviceSize capacity() const { return _accelerationStructure ? _accelerationStructureInfo.size : 0; }
+
+        /// true when a full build (VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR) of the geometry as computeBuildSizes() last sized it
+        /// fits the structure as created: Vulkan builds only into a destination of accelerationStructureSize bytes or more. A grown
+        /// geometry, or a compacted structure, may not fit; the caller then calls allocate() with storage of requiredStorageSize().
+        bool buildFits() const { return _accelerationStructure && _requiredStorageSize <= capacity(); }
+
         /// the storage range of the structure
         const BufferInfo* storage() const { return _storage; }
 

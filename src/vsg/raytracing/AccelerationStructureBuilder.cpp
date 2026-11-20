@@ -58,30 +58,47 @@ void AccelerationStructureBuilder::reserveScratch(VkDeviceSize size)
     }
 }
 
+// a structure the builder records: refitted, or built into storage that holds the build
+static bool recordable(const AccelerationStructure& structure, VkBuildAccelerationStructureModeKHR mode)
+{
+    return refits(structure, mode) || structure.buildFits();
+}
+
 VkDeviceSize AccelerationStructureBuilder::scratchSizeFor(const AccelerationStructures& structures, VkBuildAccelerationStructureModeKHR mode) const
 {
     VkDeviceSize totalScratch = 0;
     for (auto& structure : structures)
     {
+        if (!recordable(*structure, mode)) continue;
         totalScratch += alignUp(refits(*structure, mode) ? structure->requiredUpdateScratchSize() : structure->requiredScratchSize(), _scratchAlignment);
     }
     return totalScratch;
 }
 
-void AccelerationStructureBuilder::record(VkCommandBuffer commandBuffer, const AccelerationStructures& structures, VkBuildAccelerationStructureModeKHR mode)
+size_t AccelerationStructureBuilder::record(VkCommandBuffer commandBuffer, const AccelerationStructures& structures, VkBuildAccelerationStructureModeKHR mode)
 {
-    if (structures.empty()) return;
+    _refused.clear();
+    if (structures.empty()) return 0;
 
-    // one range of the scratch buffer per structure
-    reserveScratch(scratchSizeFor(structures, mode));
+    // one range of the scratch buffer per structure recorded
+    const VkDeviceSize scratchNeeded = scratchSizeFor(structures, mode);
+    if (scratchNeeded > 0) reserveScratch(scratchNeeded);
 
-    VkDeviceAddress scratchAddress = _scratch->deviceAddress(device->deviceID);
+    VkDeviceAddress scratchAddress = scratchNeeded > 0 ? _scratch->deviceAddress(device->deviceID) : 0;
 
     _buildInfos.clear();
     _rangeInfos.clear();
     for (auto& structure : structures)
     {
         bool update = refits(*structure, mode);
+        if (!update && !structure->buildFits())
+        {
+            // Vulkan builds only into a destination of the build's size or more (vkCmdBuildAccelerationStructuresKHR):
+            // a grown geometry or a compacted structure needs new storage, which is the caller's to place.
+            _refused.push_back(structure);
+            ++structureBuildRefusedCount;
+            continue;
+        }
         if (mode == VK_BUILD_ACCELERATION_STRUCTURE_MODE_UPDATE_KHR && !update && structure->built &&
             (structure->buildFlags & VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_UPDATE_BIT_KHR) != 0)
         {
@@ -97,6 +114,8 @@ void AccelerationStructureBuilder::record(VkCommandBuffer commandBuffer, const A
         if (update) ++structureUpdateCount;
     }
 
+    if (_buildInfos.empty()) return _refused.size();
+
     auto extensions = device->getExtensions();
     extensions->vkCmdBuildAccelerationStructuresKHR(commandBuffer, static_cast<uint32_t>(_buildInfos.size()), _buildInfos.data(), _rangeInfos.data());
     ++buildCommandCount;
@@ -108,11 +127,12 @@ void AccelerationStructureBuilder::record(VkCommandBuffer commandBuffer, const A
     memoryBarrier.srcAccessMask = VK_ACCESS_ACCELERATION_STRUCTURE_WRITE_BIT_KHR;
     memoryBarrier.dstAccessMask = VK_ACCESS_ACCELERATION_STRUCTURE_READ_BIT_KHR | VK_ACCESS_ACCELERATION_STRUCTURE_WRITE_BIT_KHR | VK_ACCESS_SHADER_READ_BIT;
     vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_ACCELERATION_STRUCTURE_BUILD_BIT_KHR, VK_PIPELINE_STAGE_ACCELERATION_STRUCTURE_BUILD_BIT_KHR | VK_PIPELINE_STAGE_ALL_COMMANDS_BIT, 0, 1, &memoryBarrier, 0, nullptr, 0, nullptr);
+    return _refused.size();
 }
 
-void AccelerationStructureBuilder::record(CommandBuffer& commandBuffer, const AccelerationStructures& structures, VkBuildAccelerationStructureModeKHR mode)
+size_t AccelerationStructureBuilder::record(CommandBuffer& commandBuffer, const AccelerationStructures& structures, VkBuildAccelerationStructureModeKHR mode)
 {
-    record(commandBuffer.vk(), structures, mode);
+    return record(commandBuffer.vk(), structures, mode);
 }
 
 void AccelerationStructureBuilder::recordCompactedSizeQuery(VkCommandBuffer commandBuffer, const AccelerationStructures& structures)

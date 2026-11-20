@@ -44,8 +44,15 @@ namespace vsg
         /// of all structures, then a barrier that makes the structures visible to later builds and to shaders.
         /// In update mode a structure that is updatable() is refitted and any other one is built (counted in
         /// structureUpdateRefusedCount when it was built before with ALLOW_UPDATE).
-        void record(VkCommandBuffer commandBuffer, const AccelerationStructures& structures, VkBuildAccelerationStructureModeKHR mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR);
-        void record(CommandBuffer& commandBuffer, const AccelerationStructures& structures, VkBuildAccelerationStructureModeKHR mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR);
+        /// A structure to build whose storage is too small for the build (not AccelerationStructure::buildFits(): its geometry grew,
+        /// or it was compacted) is not recorded at all: it is refused, listed in refused() and counted in structureBuildRefusedCount,
+        /// and keeps what it held. The caller allocates it storage that fits (computeBuildSizes(), allocate()) and records it again.
+        /// Returns the number of structures refused.
+        size_t record(VkCommandBuffer commandBuffer, const AccelerationStructures& structures, VkBuildAccelerationStructureModeKHR mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR);
+        size_t record(CommandBuffer& commandBuffer, const AccelerationStructures& structures, VkBuildAccelerationStructureModeKHR mode = VK_BUILD_ACCELERATION_STRUCTURE_MODE_BUILD_KHR);
+
+        /// the structures the last record() refused because their storage was too small for a build
+        const AccelerationStructures& refused() const { return _refused; }
 
         /// record the query of the compacted sizes of structures built with VK_BUILD_ACCELERATION_STRUCTURE_ALLOW_COMPACTION_BIT_KHR
         void recordCompactedSizeQuery(VkCommandBuffer commandBuffer, const AccelerationStructures& structures);
@@ -70,6 +77,9 @@ namespace vsg
         /// something a refit may not change had changed (AccelerationStructure::updatable())
         uint64_t structureUpdateRefusedCount = 0;
 
+        /// number of structures record() refused to build because their storage was smaller than the build needs
+        uint64_t structureBuildRefusedCount = 0;
+
         /// bytes of the scratch buffer
         VkDeviceSize scratchSize() const { return _scratch ? _scratch->range : 0; }
 
@@ -90,6 +100,7 @@ namespace vsg
         std::vector<VkAccelerationStructureBuildGeometryInfoKHR> _buildInfos;
         std::vector<const VkAccelerationStructureBuildRangeInfoKHR*> _rangeInfos;
         std::vector<VkAccelerationStructureKHR> _handles;
+        AccelerationStructures _refused;
     };
     VSG_type_name(vsg::AccelerationStructureBuilder);
 
