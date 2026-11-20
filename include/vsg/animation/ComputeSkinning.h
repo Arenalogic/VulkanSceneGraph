@@ -41,8 +41,11 @@ namespace vsg
     /// filled by assignInvocations()), so a 2000 vertex mesh beside small ones costs its vertices, not jobs x the largest count.
     /// The shader ships as SPIR-V (spirv()); no GLSL compiler is needed at run time.
     ///
-    /// record() ends with a barrier that makes the posed vertices visible to vertex input, acceleration structure builds and
-    /// compute shaders. Writes to jointMatrices and jobs before record() are the caller's to synchronise.
+    /// record() ends with a barrier that makes the posed vertices visible to the later work of the same queue that reads them:
+    /// compute shaders and, on a device that builds them, acceleration structure builds; vertex input only where the queue family
+    /// the command buffer is recorded for supports graphics (consumerBarrier()). A barrier names only stages its queue family
+    /// supports, so the pass may be recorded on a compute-only family; readers on another queue synchronise with a semaphore.
+    /// Writes to jointMatrices and jobs before record() are the caller's to synchronise.
     class VSG_DECLSPEC ComputeSkinning : public Inherit<Command, ComputeSkinning>
     {
     public:
@@ -95,6 +98,11 @@ namespace vsg
 
         /// number of dispatches recorded so far
         mutable uint64_t dispatchCount = 0;
+
+        /// the destination stages and accesses of the closing barrier on a queue family of queueFlags (0: not known, taken as a
+        /// compute-only family, valid wherever the dispatch can run): compute shaders always, acceleration structure builds when
+        /// accelerationStructures, vertex input only with VK_QUEUE_GRAPHICS_BIT.
+        static void consumerBarrier(VkQueueFlags queueFlags, bool accelerationStructures, VkPipelineStageFlags& dstStages, VkAccessFlags& dstAccess);
 
         /// the destination stages and accesses of the last closing barrier record() made
         mutable VkPipelineStageFlags lastBarrierDstStages = 0;

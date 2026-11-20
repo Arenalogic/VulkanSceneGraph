@@ -107,7 +107,23 @@ void ComputeSkinning::compile(Context& context)
     _bindDescriptorSet->compile(context);
 }
 
-void ComputeSkinning::recordDispatch(VkCommandBuffer commandBuffer, uint32_t deviceID, VkQueueFlags /*queueFlags*/) const
+void ComputeSkinning::consumerBarrier(VkQueueFlags queueFlags, bool accelerationStructures, VkPipelineStageFlags& dstStages, VkAccessFlags& dstAccess)
+{
+    dstStages = VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
+    dstAccess = VK_ACCESS_SHADER_READ_BIT;
+    if (accelerationStructures)
+    {
+        dstStages |= VK_PIPELINE_STAGE_ACCELERATION_STRUCTURE_BUILD_BIT_KHR;
+        dstAccess |= VK_ACCESS_ACCELERATION_STRUCTURE_READ_BIT_KHR;
+    }
+    if (queueFlags & VK_QUEUE_GRAPHICS_BIT)
+    {
+        dstStages |= VK_PIPELINE_STAGE_VERTEX_INPUT_BIT;
+        dstAccess |= VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT;
+    }
+}
+
+void ComputeSkinning::recordDispatch(VkCommandBuffer commandBuffer, uint32_t deviceID, VkQueueFlags queueFlags) const
 {
     // the x dimension of a dispatch has at least 65535 groups on every device; more posed vertices take several dispatches
     const uint32_t maxInvocationsPerDispatch = 65535 * s_workgroupSize;
@@ -120,17 +136,12 @@ void ComputeSkinning::recordDispatch(VkCommandBuffer commandBuffer, uint32_t dev
         ++dispatchCount;
     }
 
-    // the posed vertices are read as vertex input, by acceleration structure builds and by compute shaders
+    // the posed vertices are read by later work of this queue: only stages its family supports
     VkMemoryBarrier memoryBarrier{};
     memoryBarrier.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
     memoryBarrier.srcAccessMask = VK_ACCESS_SHADER_WRITE_BIT;
-    memoryBarrier.dstAccessMask = VK_ACCESS_VERTEX_ATTRIBUTE_READ_BIT | VK_ACCESS_SHADER_READ_BIT;
-    VkPipelineStageFlags dstStages = VK_PIPELINE_STAGE_VERTEX_INPUT_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
-    if (_device->getExtensions()->vkCmdBuildAccelerationStructuresKHR)
-    {
-        dstStages |= VK_PIPELINE_STAGE_ACCELERATION_STRUCTURE_BUILD_BIT_KHR;
-        memoryBarrier.dstAccessMask |= VK_ACCESS_ACCELERATION_STRUCTURE_READ_BIT_KHR;
-    }
+    VkPipelineStageFlags dstStages = 0;
+    consumerBarrier(queueFlags, _device->getExtensions()->vkCmdBuildAccelerationStructuresKHR != nullptr, dstStages, memoryBarrier.dstAccessMask);
     vkCmdPipelineBarrier(commandBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, dstStages, 0, 1, &memoryBarrier, 0, nullptr, 0, nullptr);
     lastBarrierDstStages = dstStages;
     lastBarrierDstAccess = memoryBarrier.dstAccessMask;
